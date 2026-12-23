@@ -1,17 +1,23 @@
 import { atom } from "recoil";
-interface CartItemProps {
-    id: number; // cart item ID
-    product: {
-      id: number;
-      name: string;
-      price: number;
-      imageUrl: string;
-    };
-    quantity: number;
-    cartId: string
-  }
-  
-export const itemsState = atom<CartItemProps[]>({
-    key: "itemsState",
-    default: [],  
-})
+
+export interface CartItem {
+  id: string | number;
+  quantity: number;
+  cartId: string;
+  product: {
+    id: string;
+    name: string;
+    price: number;
+    imageUrl: string;
+  };
+}
+
+export const itemsState = atom<CartItem[]>({
+  key: "itemsState",
+  default: [],
+});
+
+export const cartOpenState = atom<boolean>({
+  key: "cartOpenState",
+  default: false,
+});

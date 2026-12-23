@@ -1,21 +1,14 @@
 import { atom } from "recoil";
-
-interface Products{
-    id: number;
-    name: string;
-    description: string;
-    imageUrl: string;
-    price: number;
-}
+import type { Product } from "@/lib/catalog";
 
 export const productIdState = atom<number | string>({
     key: "productIdState",
     default: "",
 })
 
-export const productState = atom<Products []>({
+export const productState = atom<Product[]>({
     key: "productState",
-    default: [],  
+    default: [],
 })
 
 export const ProductNamState = atom<string>({

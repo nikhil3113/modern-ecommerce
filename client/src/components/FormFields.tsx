@@ -27,21 +27,16 @@ const FormFields = <T extends FieldValues>({
   description,
 }: FormFieldProps<T>) => {
   return (
-    <FormItem>
-      <FormLabel className="text-[18px]">{label}</FormLabel>
+    <FormItem className="space-y-2">
+      <FormLabel className="eyebrow block text-[11px] text-muted-foreground">
+        {label}
+      </FormLabel>
       <Controller
         name={name as Path<T>}
         control={control}
         render={({ field, fieldState }) => (
           <>
             <FormControl>
-              {/* <Input
-                            {...field}
-                            placeholder={placeholder}
-                            type={type}
-                            aria-invalid={!!fieldState.error}
-                            onChange={(e)=>field.onChange(e.target.value)}
-                        /> */}
               {type === "textarea" ? (
                 <Textarea
                   {...field}
@@ -53,20 +48,31 @@ const FormFields = <T extends FieldValues>({
               ) : (
                 <Input
                   {...field}
+                  value={field.value ?? ""}
                   placeholder={placeholder}
                   type={type}
+                  step={type === "number" ? "any" : undefined}
+                  inputMode={type === "number" ? "decimal" : undefined}
                   aria-invalid={!!fieldState.error}
                   onChange={(e) =>
                     type === "number"
-                      ? field.onChange(parseInt(e.target.value)) // Use parseFloat if you expect floating-point numbers
+                      ? field.onChange(
+                          e.target.value === "" ? "" : Number(e.target.value)
+                        )
                       : field.onChange(e.target.value)
                   }
                 />
               )}
             </FormControl>
-            {description && <FormDescription>{description}</FormDescription>}
+            {description && (
+              <FormDescription className="text-xs leading-relaxed text-muted-foreground">
+                {description}
+              </FormDescription>
+            )}
             {fieldState.error && (
-              <FormMessage>{fieldState.error.message}</FormMessage>
+              <FormMessage className="text-xs font-semibold text-tangerine">
+                {fieldState.error.message}
+              </FormMessage>
             )}
           </>
         )}

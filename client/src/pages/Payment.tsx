@@ -1,85 +1,153 @@
+import { useState } from "react";
+import axios from "axios";
+import { Loader2, LockKeyhole } from "lucide-react";
+
 import { toast } from "@/components/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import axios from "axios";
+import { API_URL, formatINR } from "@/lib/catalog";
 
 interface PaymentProps {
   amount: number;
-  onPaymentSuccess: () => void;
+  onPaymentSuccess: () => void | Promise<void>;
 }
+
 interface PaymentData {
   amount: number;
   currency: string;
   id: string;
 }
 
+interface RazorpayResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayErrorResponse {
+  error?: {
+    description?: string;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, handler: (response: RazorpayErrorResponse) => void) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
+  }
+}
+
 const Payment = ({ amount, onPaymentSuccess }: PaymentProps) => {
+  const [processing, setProcessing] = useState(false);
+
   const initPayment = (data: PaymentData) => {
+    if (!window.Razorpay) {
+      toast({
+        title: "Checkout is still loading",
+        description: "Please refresh the page and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const options = {
       key: import.meta.env.VITE_RAZORPAY_KEY_ID,
       amount: data.amount,
       currency: data.currency,
-      name: "Ecommerce",
-      description: "checking out",
+      name: "Modern Mart",
+      description: "Order checkout",
       order_id: data.id,
-      handler: async (response: ResponseType) => {
+      handler: async (response: RazorpayResponse) => {
         try {
-          const verifyUrl = import.meta.env.VITE_SERVER_URL + "/payment/verify";
-          const { data } = await axios.post(verifyUrl, response);
-          // console.log(response);
-          if (data.message == "Payment Verified") {
-            onPaymentSuccess();
+          const verifyUrl = `${API_URL}/payment/verify`;
+          const { data: verified } = await axios.post(verifyUrl, response);
+
+          if (verified.message === "Payment Verified") {
+            toast({
+              title: "Payment successful",
+              description: "Your order is confirmed and safely recorded.",
+              variant: "success",
+            });
+            await onPaymentSuccess();
+          } else {
+            toast({
+              title: "Payment could not be verified",
+              description: "Please check your order history before trying again.",
+              variant: "destructive",
+            });
           }
-          // console.log(data);
-          // alert(data.message);
-          toast({
-            title: "Payment successfull",
-            variant: "success",
-          });
         } catch (error) {
-          console.log(error);
+          console.error(error);
           toast({
-            title: "Payment failed",
+            title: "Payment verification failed",
+            description: "If money was deducted, it will be reversed automatically.",
             variant: "destructive",
           });
         }
       },
-      prefill: {
-        name: "Nikhil Chavan",
-        email: "nihkil@example.com",
-      },
       notes: {
-        address: "Remote ",
+        source: "Modern Mart web store",
       },
       theme: {
-        color: "#3399cc",
+        color: "#2743F0",
       },
     };
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore
-    const rzp1 = new window.Razorpay(options);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rzp1.on("payment.failed", function (response: any) {
-      console.log(response.error);
+
+    const rzp = new window.Razorpay(options);
+    rzp.on("payment.failed", (response: RazorpayErrorResponse) => {
+      console.error(response?.error);
+      toast({
+        title: "Payment didn't go through",
+        description:
+          response?.error?.description ?? "No money was deducted. Please try again.",
+        variant: "destructive",
+      });
     });
-    rzp1.open();
+    rzp.open();
   };
 
   const handlePayment = async () => {
+    setProcessing(true);
     try {
-      const orderUrl = import.meta.env.VITE_SERVER_URL + "/payment/order";
+      const orderUrl = `${API_URL}/payment/order`;
       const { data } = await axios.post(orderUrl, { amount });
-
       initPayment(data.data);
-      // console.log(data);
     } catch (error) {
-      console.log(error);
+      console.error(error);
       toast({
-        title: "Payment failed",
+        title: "Checkout is unavailable right now",
+        description: "We couldn't start the payment. Please try again in a moment.",
         variant: "destructive",
       });
+    } finally {
+      setProcessing(false);
     }
   };
-  return <Button onClick={handlePayment}>Proceed</Button>;
+
+  return (
+    <Button
+      type="button"
+      size="lg"
+      onClick={handlePayment}
+      disabled={processing}
+      className="h-14 w-full rounded-full text-base"
+    >
+      {processing ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Opening secure checkout...
+        </>
+      ) : (
+        <>
+          <LockKeyhole className="h-4 w-4" />
+          Pay {formatINR(amount)} securely
+        </>
+      )}
+    </Button>
+  );
 };
 
 export default Payment;

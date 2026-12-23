@@ -1,152 +1,162 @@
-import { Button } from "@/components/ui/button";
-import { Form } from "@/components/ui/form";
-import { useToast } from "@/components/hooks/use-toast";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import FormFields from "@/components/FormFields";
-import axios from "axios";
-import { Toaster } from "@/components/ui/toaster";
-import {  useNavigate, useParams } from "react-router-dom";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import Navbar from "@/components/Navbar";
 import { useEffect, useState } from "react";
+import axios from "axios";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowUpRight, Sparkles } from "lucide-react";
 
-const formSchema = z.object({
-  name: z.string().min(2, {
-    message: "Name must be at least 2 characters.",
-  }),
-  description: z.string().min(2, {
-    message: "Description must be at least 20 characters.",
-  }),
-  price: z.coerce.number(),
-  // imageUrl: z.string().min(6, {
-  //   message: "Password must be at least 6 characters.",
-  // }),
-});
+import AdminProductEditor, {
+  type ProductDraft,
+} from "@/components/AdminProductEditor";
+import Footer from "@/components/Footer";
+import Navbar from "@/components/Navbar";
+import { toast } from "@/components/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  ADMIN_TOKEN_KEY,
+  API_URL,
+  type Product,
+  displayName,
+} from "@/lib/catalog";
 
 const UpdateProduct = () => {
-  const { toast } = useToast();
+  const { id } = useParams();
   const navigate = useNavigate();
-  const [imageUrl, setImageUrl] = useState<string>("");
-  const {id} = useParams();
+  const isAdmin = Boolean(localStorage.getItem(ADMIN_TOKEN_KEY));
+  const [product, setProduct] = useState<Product | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(()=>{
-    if(!localStorage.getItem(import.meta.env.VITE_ADMIN_TOKEN)){
-      navigate("/");
+  useEffect(() => {
+    if (!localStorage.getItem(ADMIN_TOKEN_KEY)) {
+      navigate("/admin", { replace: true });
+      return;
     }
-    axios.get(`${import.meta.env.VITE_SERVER_URL}/product/details/${id}`)
-    .then((res)=>{
-      form.setValue("name", res.data.product.name);
-      form.setValue("description", res.data.product.description);
-      form.setValue("price", res.data.product.price);
-    })
-    .catch((err)=>{
-        console.log(err.response.data)
-    })
-  })
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      price: 0,
-    },
-  });
-
-  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("upload_preset", "ml_default"); // Cloudinary example
-
-      try {
-        const response = await axios.post(
-          `https://api.cloudinary.com/v1_1/${
-            import.meta.env.VITE_CLOUDINARY_CLOUD
-          }/image/upload`,
-          formData
-        );
-        setImageUrl(response.data.secure_url); // Get image URL from response
-        console.log(response.data.secure_url);
-      } catch (error) {
-        toast({
-          title: "Error uploading image",
-          description: "Please try again.",
-          variant: "destructive",
-        });
-        console.log(error);
-      }
+    if (!id) {
+      setLoading(false);
+      setFailed(true);
+      return;
     }
-  }
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    const productData = { ...values, imageUrl };
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+
     axios
-      .put(`${import.meta.env.VITE_SERVER_URL}/product/update/${id}`, productData)
+      .get(`${API_URL}/product/details/${id}`)
       .then((res) => {
-        console.log(res.data);
+        if (!active) return;
+        if (res.data?.product) {
+          setProduct(res.data.product);
+        } else {
+          setProduct(null);
+          setFailed(true);
+        }
       })
       .catch((err) => {
-        console.log(err.response.data);
-        toast({
-          title: err.response.data.message,
-          variant: "destructive",
-        });
+        if (!active) return;
+        console.error(err);
+        setProduct(null);
+        setFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-    console.log(productData);
-  }
+
+    return () => {
+      active = false;
+    };
+  }, [id, navigate]);
+
+  const handleSubmit = async (draft: ProductDraft) => {
+    try {
+      await axios.put(`${API_URL}/product/update/${id}`, draft);
+      toast({
+        title: "Changes saved",
+        description: `${displayName(draft.name)} has been updated in the collection.`,
+        variant: "success",
+      });
+      navigate("/products");
+    } catch (err) {
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.message
+        : undefined;
+      toast({
+        title: message ?? "Couldn't save your changes",
+        description: "Please check the details and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (!isAdmin) return null;
 
   return (
-    <>
+    <div className="min-h-screen bg-paper">
       <Navbar />
-      <div className="flex flex-col justify-center items-center mt-10">
-        <h1 className="text-3xl font-semibold mb-5">Update Product</h1>
-        <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="space-y-8 shadow-xl p-10 rounded-lg w-[30%] max-sm:w-[80%] dark:border dark:border-gray-700 "
-          >
-            <FormFields
-              name="name"
-              control={form.control}
-              label="Product Name"
-              placeholder="Enter ProductName"
-            />
-            <FormFields
-              name="description"
-              control={form.control}
-              label="Description"
-              placeholder="Enter Description"
-              type="textarea"
-            />
-            <FormFields
-              name="price"
-              control={form.control}
-              label="Price"
-              placeholder="Enter Price in ₹"
-              type="number"
-            />
-            <div className="grid w-full max-w-sm items-center gap-1.5 ">
-              <Label htmlFor="picture">Picture</Label>
-              <Input
-                id="picture"
-                type="file"
-                accept="image/*"
-                className=""
-                onChange={handleImageUpload}
-              />
-            </div>
 
-            <Button type="submit">Update</Button>
-          </form>
-        </Form>
-      </div>
-      <Toaster />
-    </>
+      {loading ? (
+        <main className="shell py-8 lg:py-12">
+          <div className="border-b border-line pb-9">
+            <Skeleton className="h-3.5 w-44" />
+            <Skeleton className="mt-4 h-16 w-full max-w-xl" />
+            <Skeleton className="mt-5 h-5 w-full max-w-lg" />
+          </div>
+          <div className="mt-9 grid gap-8 lg:grid-cols-12">
+            <div className="space-y-5 rounded-[2.25rem] border border-line bg-cream p-6 sm:p-8 lg:col-span-7">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-[52px] w-full rounded-2xl" />
+              <Skeleton className="h-[52px] w-full rounded-2xl" />
+              <Skeleton className="h-[160px] w-full rounded-2xl" />
+              <Skeleton className="h-[52px] w-full rounded-2xl" />
+              <Skeleton className="h-[180px] w-full rounded-3xl" />
+            </div>
+            <div className="lg:col-span-5">
+              <Skeleton className="h-4 w-28" />
+              <div className="mt-3 rounded-[2rem] border border-line bg-cream p-4">
+                <Skeleton className="aspect-[4/3] w-full rounded-[1.5rem]" />
+                <div className="mt-4 flex justify-between gap-4">
+                  <Skeleton className="h-8 w-1/2" />
+                  <Skeleton className="h-7 w-24" />
+                </div>
+                <Skeleton className="mt-3 h-4 w-full" />
+                <Skeleton className="mt-2 h-4 w-3/4" />
+              </div>
+            </div>
+          </div>
+        </main>
+      ) : failed || !product ? (
+        <main className="shell py-16">
+          <div className="mx-auto flex max-w-xl flex-col items-center rounded-[2.5rem] border border-dashed border-line bg-cream/70 px-6 py-16 text-center">
+            <div className="grid h-20 w-20 place-items-center rounded-full bg-[#FF5A2A] text-[#171512]">
+              <Sparkles className="h-8 w-8" strokeWidth={1.8} />
+            </div>
+            <h1 className="display mt-6 text-4xl leading-none">
+              We couldn't find <em className="italic">that object.</em>
+            </h1>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
+              It may have been removed from the collection, or the link is no
+              longer valid.
+            </p>
+            <Button asChild size="lg" className="mt-7">
+              <Link to="/products">
+                Back to the collection
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+        </main>
+      ) : (
+        <AdminProductEditor
+          key={product.id}
+          mode="edit"
+          initialProduct={product}
+          onSubmit={handleSubmit}
+        />
+      )}
+
+      <Footer />
+    </div>
   );
 };
 
